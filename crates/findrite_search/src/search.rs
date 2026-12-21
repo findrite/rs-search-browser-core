@@ -140,6 +140,16 @@ impl SearchEngine {
         self
     }
 
+    /// The same engine with new provider settings. Rate gates, circuit
+    /// state and the result cache carry over.
+    pub fn reconfigured(&self, settings: crate::registry::SearchSettings) -> Result<Self, String> {
+        Ok(Self {
+            registry: Arc::new(self.registry.reconfigured(settings)?),
+            cache: Arc::clone(&self.cache),
+            today: self.today,
+        })
+    }
+
     pub fn registry(&self) -> &Registry {
         &self.registry
     }

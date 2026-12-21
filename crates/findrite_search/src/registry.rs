@@ -170,7 +170,7 @@ pub fn eligibility(
 /// A provider with its runtime guards.
 pub struct Registered {
     pub provider: Arc<dyn Provider>,
-    pub gate: RateGate,
+    pub gate: Arc<RateGate>,
     pub eligibility: Eligibility,
 }
 
@@ -252,7 +252,7 @@ impl Registry {
                     provider.has_key(),
                 );
                 Registered {
-                    gate: RateGate::new(info.rate),
+                    gate: Arc::new(RateGate::new(info.rate)),
                     eligibility,
                     provider,
                 }
@@ -265,6 +265,20 @@ impl Registry {
             settings,
             circuit,
         }
+    }
+
+    /// A registry with new settings (keys, consents, enabled providers)
+    /// that keeps this one's rate gates and circuit state, so changing a
+    /// setting can never break a provider's request spacing.
+    pub fn reconfigured(&self, settings: SearchSettings) -> Result<Self, String> {
+        let mut next = Self::new(settings)?;
+        for entry in &mut next.entries {
+            if let Some(old) = self.get(entry.provider.info().id) {
+                entry.gate = Arc::clone(&old.gate);
+            }
+        }
+        next.circuit = self.circuit.clone();
+        Ok(next)
     }
 
     pub fn settings(&self) -> &SearchSettings {
@@ -309,6 +323,27 @@ impl Registry {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reconfiguring_keeps_rate_gates_and_applies_new_keys() {
+        let first = Registry::new(SearchSettings::default()).unwrap();
+        assert!(!first.get("github").unwrap().provider.has_key());
+        let mut settings = SearchSettings::default();
+        settings.providers.get_mut("github").unwrap().key = Some("token".into());
+        settings.providers.get_mut("wikipedia").unwrap().enabled = false;
+        let next = first.reconfigured(settings).unwrap();
+        for id in PROVIDER_IDS {
+            assert!(
+                Arc::ptr_eq(&first.get(id).unwrap().gate, &next.get(id).unwrap().gate),
+                "{id}"
+            );
+        }
+        assert!(next.get("github").unwrap().provider.has_key());
+        assert_eq!(
+            next.get("wikipedia").unwrap().eligibility,
+            Eligibility::Disabled
+        );
+    }
 
     fn access(key: KeyRequirement, billing: Billing, consent: bool) -> AccessPolicy {
         AccessPolicy {

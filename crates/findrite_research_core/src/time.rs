@@ -66,14 +66,11 @@ pub fn parse_date(raw: &str) -> Option<Date> {
     if s.len() >= 4 && s.as_bytes()[..4].iter().all(u8::is_ascii_digit) {
         let year: i32 = s[..4].parse().ok()?;
         let rest = &s[4..];
-        let mut parts = rest
-            .split(['-', '/', '.'])
-            .skip(1)
-            .map(|p| {
-                p.chars()
-                    .take_while(char::is_ascii_digit)
-                    .collect::<String>()
-            });
+        let mut parts = rest.split(['-', '/', '.']).skip(1).map(|p| {
+            p.chars()
+                .take_while(char::is_ascii_digit)
+                .collect::<String>()
+        });
         let month = parts.next().and_then(|m| m.parse::<u8>().ok());
         let day = parts.next().and_then(|d| d.parse::<u8>().ok());
         let (month, day) = match (rest.chars().next(), month, day) {

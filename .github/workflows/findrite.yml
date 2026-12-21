@@ -1,0 +1,89 @@
+# Findrite research crates (crates/findrite_*). The upstream A3S Search
+# workflow (ci.yml) is left unchanged.
+#
+# BrowserOxide, pdf_oxide and office_oxide are path dependencies during
+# development; CI checks them out next to this repository at pinned
+# revisions. Reading them needs a token with read access to those
+# repositories (secret FINDRITE_DEPS_TOKEN). The BrowserOxide revision must
+# be pushed before CI can fetch it.
+#
+# Live provider tests (FINDRITE_LIVE_TESTS=1) are never run here: they send
+# queries to third parties and network rate limits are not regressions.
+
+name: findrite
+
+on:
+  pull_request:
+    paths: ["crates/**", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".github/workflows/findrite.yml"]
+  push:
+    branches: ["feature/findrite-research-engine"]
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+  BROWSER_OXIDE_REV: fe5b29bd9dcea2ca7fe41af8c5e76c3c6d7a732f
+  PDF_OXIDE_REF: main
+  OFFICE_OXIDE_REF: feature/office-demo-tabs
+
+jobs:
+  portable-core:
+    name: core (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [wasm32-unknown-unknown, aarch64-linux-android, aarch64-apple-ios]
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add ${{ matrix.target }}
+      - run: cargo check -p findrite_research_core --target ${{ matrix.target }}
+
+  research:
+    name: research (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # macOS arm64, macOS x64, Windows x64, Linux x64, Linux arm64
+        os: [macos-14, macos-13, windows-latest, ubuntu-latest, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: rs-search-browser-core }
+      - uses: actions/checkout@v4
+        with: { repository: findrite/browser_oxide, ref: "${{ env.BROWSER_OXIDE_REV }}", path: browser_oxide, token: "${{ secrets.FINDRITE_DEPS_TOKEN }}" }
+      - uses: actions/checkout@v4
+        with: { repository: findrite/pdf_oxide, ref: "${{ env.PDF_OXIDE_REF }}", path: pdf_oxide, token: "${{ secrets.FINDRITE_DEPS_TOKEN }}" }
+      - uses: actions/checkout@v4
+        with: { repository: findrite/office_oxide, ref: "${{ env.OFFICE_OXIDE_REF }}", path: office_oxide, token: "${{ secrets.FINDRITE_DEPS_TOKEN }}" }
+      - name: Format and lint
+        working-directory: rs-search-browser-core
+        run: |
+          cargo fmt -p findrite_research_core -p findrite_search -p findrite_web_extract -p findrite_research -p findrite_research_demo --check
+          cargo clippy -p findrite_research_core -p findrite_search -p findrite_web_extract -p findrite_research -p findrite_research_demo --all-targets -- -D warnings
+      - name: Tests (default features)
+        working-directory: rs-search-browser-core
+        run: cargo test -p findrite_research_core -p findrite_search -p findrite_web_extract -p findrite_research -p findrite_research_demo
+      - name: Tests (PDF and Office readers)
+        working-directory: rs-search-browser-core
+        run: cargo test -p findrite_web_extract -p findrite_research --features pdf,office
+      - name: Upstream crate without default features
+        working-directory: rs-search-browser-core
+        run: cargo test -p a3s-search --no-default-features
+
+  # The Chromium level needs a browser; GitHub's Ubuntu image has Chrome.
+  # The V8 engine level is a heavy native build and is checked on Linux x64.
+  heavy-levels:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: rs-search-browser-core }
+      - uses: actions/checkout@v4
+        with: { repository: findrite/browser_oxide, ref: "${{ env.BROWSER_OXIDE_REV }}", path: browser_oxide, token: "${{ secrets.FINDRITE_DEPS_TOKEN }}" }
+      - uses: actions/checkout@v4
+        with: { repository: findrite/pdf_oxide, ref: "${{ env.PDF_OXIDE_REF }}", path: pdf_oxide, token: "${{ secrets.FINDRITE_DEPS_TOKEN }}" }
+      - uses: actions/checkout@v4
+        with: { repository: findrite/office_oxide, ref: "${{ env.OFFICE_OXIDE_REF }}", path: office_oxide, token: "${{ secrets.FINDRITE_DEPS_TOKEN }}" }
+      - working-directory: rs-search-browser-core
+        run: |
+          cargo test -p findrite_web_extract --features chromium --test chromium -- --test-threads=1
+          cargo test -p findrite_web_extract --features engine,chromium --test chromium -- --test-threads=1

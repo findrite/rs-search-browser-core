@@ -191,6 +191,88 @@ impl PassageIndex {
     }
 }
 
+/// Common words and fragments that say nothing about a source's subject.
+/// Used only to choose terms to display; scoring uses every token.
+const COMMON: &[&str] = &[
+    "not",
+    "if",
+    "but",
+    "all",
+    "any",
+    "has",
+    "have",
+    "had",
+    "its",
+    "may",
+    "must",
+    "also",
+    "than",
+    "then",
+    "there",
+    "these",
+    "those",
+    "they",
+    "them",
+    "their",
+    "such",
+    "into",
+    "only",
+    "other",
+    "some",
+    "more",
+    "most",
+    "one",
+    "two",
+    "use",
+    "used",
+    "using",
+    "each",
+    "been",
+    "being",
+    "were",
+    "would",
+    "could",
+    "over",
+    "under",
+    "between",
+    "both",
+    "same",
+    "see",
+    "via",
+    "per",
+    "our",
+    "out",
+    "new",
+    "way",
+    "here",
+    "just",
+    "like",
+    "so",
+    "no",
+    "yes",
+    "we",
+    "he",
+    "she",
+    "his",
+    "her",
+    "section",
+    "page",
+    "figure",
+    "table",
+    "example",
+    "following",
+    "however",
+    "because",
+    "while",
+];
+
+/// Whether a term is worth showing as a description of content.
+fn descriptive(term: &str) -> bool {
+    term.chars().count() >= 3
+        && !term.chars().all(|c| c.is_ascii_digit())
+        && !COMMON.contains(&term)
+}
+
 fn unique_tokens(text: &str) -> Vec<String> {
     let mut seen = BTreeSet::new();
     tokens(text)
@@ -492,7 +574,9 @@ pub fn compare_sources(index: &PassageIndex, query: &str, top_per_source: usize)
         let set = term_sets.entry(src.clone()).or_default();
         for &i in idxs {
             for (t, f) in &index.term_freqs[i] {
-                *set.entry(t.clone()).or_default() += f;
+                if descriptive(t) {
+                    *set.entry(t.clone()).or_default() += f;
+                }
             }
         }
     }

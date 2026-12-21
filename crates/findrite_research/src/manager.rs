@@ -104,7 +104,7 @@ impl Handle {
 
 struct Inner {
     store: Arc<dyn Store>,
-    search: SearchEngine,
+    search: std::sync::RwLock<SearchEngine>,
     extractor: Extractor,
     events: EventHub,
     jobs: Jobs,
@@ -191,7 +191,7 @@ impl Research {
         Ok(Self {
             inner: Arc::new(Inner {
                 store,
-                search,
+                search: std::sync::RwLock::new(search),
                 extractor,
                 events: EventHub::new(config.event_buffer),
                 jobs: Jobs::default(),
@@ -207,8 +207,19 @@ impl Research {
         &self.inner.store
     }
 
-    pub fn search_engine(&self) -> &SearchEngine {
-        &self.inner.search
+    /// The current search engine (cheap clone).
+    pub fn search_engine(&self) -> SearchEngine {
+        self.inner
+            .search
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
+    }
+
+    /// Replaces the search engine, for example after provider settings
+    /// change. Searches already running finish with the engine they began with.
+    pub fn set_search_engine(&self, engine: SearchEngine) {
+        *self.inner.search.write().unwrap_or_else(|p| p.into_inner()) = engine;
     }
 
     pub fn extractor(&self) -> &Extractor {
@@ -420,7 +431,7 @@ impl Research {
                     }
                 })
             };
-            let outcome = this.inner.search.search(&query, token, Some(tx)).await;
+            let outcome = this.search_engine().search(&query, token, Some(tx)).await;
             let _ = forward.await;
             let added = this
                 .mutate(&handle, |s| {
@@ -472,6 +483,7 @@ impl Research {
                         providers: outcome.providers.clone(),
                         skipped: outcome.skipped.clone(),
                         fused_total: outcome.fused_total,
+                        filter_report: outcome.filters.clone(),
                         not_added,
                         cancelled: outcome.cancelled,
                         elapsed_ms: outcome.elapsed_ms,
@@ -1404,11 +1416,30 @@ impl Research {
             ));
         }
         let passages = match query.map(str::trim).filter(|q| !q.is_empty()) {
-            Some(q) => index.search(
-                q,
-                options.candidate_passages.max(1),
-                options.max_per_source.max(1) * 3,
-            ),
+            Some(q) => {
+                let found = index.search(
+                    q,
+                    options.candidate_passages.max(1),
+                    options.max_per_source.max(1) * 3,
+                );
+                // Nothing matches: let the summarizer see the documents so it
+                // reports which question terms are missing, rather than
+                // claiming there are no documents.
+                if found.is_empty() {
+                    index
+                        .passages()
+                        .iter()
+                        .take(options.candidate_passages.max(1))
+                        .map(|p| ScoredPassage {
+                            passage: p.clone(),
+                            score: 0.0,
+                            matched_terms: Vec::new(),
+                        })
+                        .collect()
+                } else {
+                    found
+                }
+            }
             None => index
                 .passages()
                 .iter()

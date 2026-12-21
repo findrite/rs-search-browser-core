@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Findrite Research — local demo</title>
+<link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header class="bar">
+  <div class="brand"><span class="mark" aria-hidden="true"></span><span>Findrite Research</span><small>local demo</small></div>
+  <div class="session-picker">
+    <label for="session-select">Session</label>
+    <select id="session-select"></select>
+    <button type="button" id="new-session" class="ghost">New session</button>
+    <span id="session-status" class="pill" aria-live="polite"></span>
+  </div>
+</header>
+<div class="layout">
+  <nav id="nav" aria-label="Modules"></nav>
+  <main id="main" tabindex="-1"></main>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

@@ -153,6 +153,9 @@ pub struct QueryRecord {
     pub providers: Vec<ProviderSummary>,
     pub skipped: Vec<Skipped>,
     pub fused_total: usize,
+    /// What the filters removed after fusion.
+    #[serde(default)]
+    pub filter_report: findrite_research_core::filter::FilterReport,
     /// Hits not added as sources because the session was full.
     pub not_added: usize,
     pub cancelled: bool,

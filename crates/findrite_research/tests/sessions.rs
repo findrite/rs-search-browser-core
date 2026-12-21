@@ -794,3 +794,49 @@ async fn generative_drafts_are_grounded_against_the_passages_sent() {
     assert!(s.paragraphs[1].citations.is_empty() && !s.paragraphs[1].problems.is_empty());
     let _ = std::fs::remove_dir_all(root);
 }
+
+#[tokio::test]
+async fn a_question_no_document_answers_reports_the_missing_terms() {
+    let base = site().await;
+    let root = temp_root("nomatch");
+    let research = open(&root, &base, DefaultPermissions::default());
+    let id = research.create_session("nomatch", None).await.unwrap().id;
+    let added = research
+        .add_urls(&id, &[format!("{base}/ownership.html")])
+        .await
+        .unwrap();
+    research.extract(&id, &added, None).await.unwrap();
+    wait_for(&research, &id, "ready", |s| {
+        s.sources[0].state.has_snapshot()
+    })
+    .await;
+    let s = research
+        .summarize(
+            &id,
+            Some("quantum chromodynamics"),
+            None,
+            &ExtractiveProvider,
+            false,
+            SummaryOptions::default(),
+        )
+        .await
+        .unwrap();
+    let json = serde_json::to_value(&s).unwrap();
+    assert_eq!(json["status"], "insufficient_evidence");
+    assert!(
+        json["missing_terms"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|t| t == "quantum"),
+        "{json}"
+    );
+    assert!(
+        !json["reason"]
+            .as_str()
+            .unwrap()
+            .contains("no extracted passages"),
+        "{json}"
+    );
+    let _ = std::fs::remove_dir_all(root);
+}
