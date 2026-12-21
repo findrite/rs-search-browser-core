@@ -293,7 +293,7 @@ mod tests {
             self.requests.lock().unwrap().push(request.clone());
             if self
                 .failures_remaining
-                .try_update(Ordering::SeqCst, Ordering::SeqCst, |remaining| {
+                .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |remaining| {
                     remaining.checked_sub(1)
                 })
                 .is_ok()

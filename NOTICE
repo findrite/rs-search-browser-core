@@ -1,0 +1,26 @@
+NOTICE — rs-search-browser-core
+
+This repository combines an upstream open-source project with Findrite
+first-party crates. Each part keeps its own licence.
+
+1. A3S Search (repository root: src/, tests/, examples/, scripts/, skills/,
+   assets/, README*.md, Cargo.toml [package a3s-search])
+   Copyright (c) 2026 A3S Lab
+   Licence: MIT — see LICENSE. Unmodified except for the compatibility
+   changes listed in crates/README.md ("Changes to upstream").
+
+2. Findrite crates (crates/findrite_*)
+   Copyright (c) 2026 Findrite. All rights reserved.
+   Licence: proprietary — see crates/LICENSE-FINDRITE.
+
+3. Components used by the Findrite crates, not copied into this repository:
+   - BrowserOxide (browser_oxide_* crates), MIT OR Apache-2.0, used as a
+     path dependency for web extraction.
+   - pdf_oxide (Yury Fedoseev), MIT OR Apache-2.0, optional PDF adapter.
+   - office_oxide, MIT OR Apache-2.0, optional Office adapter.
+   - Third-party Rust crates from crates.io under their own licences; see
+     docs/LICENSES.md for the audited list.
+
+No code, styles, branding or other assets owned by Continual Engine are
+included. Demo patterns were studied for structure only; the demo's
+interface and CSS are original.

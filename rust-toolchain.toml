@@ -1,0 +1,6 @@
+# Development and CI toolchain for this workspace and for the sibling
+# browser_oxide checkout it is built against. The declared minimum is the
+# `rust-version` in Cargo.toml.
+[toolchain]
+channel = "1.93.1"
+components = ["rustfmt", "clippy"]

@@ -1,10 +1,14 @@
 [workspace]
-members = []
+# The root package is the upstream A3S Search crate, kept intact. First-party
+# Findrite crates live under crates/ (see crates/README.md and NOTICE).
+members = ["crates/*"]
+resolver = "2"
 
 [workspace.package]
 edition = "2021"
 license = "MIT"
 authors = ["A3S Lab Team"]
+rust-version = "1.93"
 
 [workspace.dependencies]
 tokio = { version = "1.35", features = ["full"] }
@@ -24,6 +28,7 @@ name = "a3s-search"
 version = "3.4.0"
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
 repository = "https://github.com/A3S-Lab/Search"
 authors.workspace = true
 description = "Embeddable metasearch library and CLI with browser, HTTP/RSS, and native API sources"

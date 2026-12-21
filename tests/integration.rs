@@ -1,17 +1,25 @@
 //! Integration tests for search engines using real HTTP requests.
 //!
-//! Tests that make live network requests use `require_network!` to skip
-//! gracefully when the internet is unavailable, rather than failing.
-//! Run all tests normally with: `cargo test -p a3s-search --test integration`
+//! Tests that make live network requests use `require_network!`. They are
+//! opt-in: they run only when `A3S_SEARCH_LIVE_TESTS=1` is set, and they skip
+//! gracefully when the internet is unavailable. Third-party rate limits and
+//! empty upstream answers are therefore never part of the deterministic run.
+//! Deterministic run: `cargo test --test integration`
+//! Live run: `A3S_SEARCH_LIVE_TESTS=1 cargo test --test integration`
 
 use a3s_search::{Engine, SearchQuery, SearchResult};
 
-/// Skip a network-dependent test gracefully when the internet is unreachable.
+/// Skip a network-dependent test unless live tests were requested, and skip it
+/// gracefully when the internet is unreachable.
 ///
 /// Attempts a TCP connection to `1.1.1.1:80` (Cloudflare DNS / HTTP). If the
 /// connection fails, the test prints a message and returns immediately (pass).
 macro_rules! require_network {
     () => {
+        if std::env::var("A3S_SEARCH_LIVE_TESTS").as_deref() != Ok("1") {
+            println!("  live test — set A3S_SEARCH_LIVE_TESTS=1 to run it");
+            return;
+        }
         if std::net::TcpStream::connect_timeout(
             &"1.1.1.1:80".parse().unwrap(),
             std::time::Duration::from_secs(3),

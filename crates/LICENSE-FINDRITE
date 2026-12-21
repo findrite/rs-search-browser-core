@@ -1,0 +1,14 @@
+Findrite proprietary software licence
+
+Copyright (c) 2026 Findrite. All rights reserved.
+
+The crates in this directory whose manifests name this file are original
+Findrite software. They are confidential and proprietary. No licence to use,
+copy, modify, merge, publish, distribute, sublicense or sell them is granted
+except by written agreement with Findrite.
+
+This licence does not apply to third-party software these crates depend on or
+that lives elsewhere in this repository. In particular, the A3S Search crate at
+the repository root remains under its MIT licence (../LICENSE), and
+BrowserOxide, pdf_oxide and office_oxide remain under MIT OR Apache-2.0. See
+../NOTICE for every reused component and its licence.

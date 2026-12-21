@@ -45,3 +45,28 @@ fn zero_capacity_disables_retries_without_panicking() {
     budget.record_success();
     assert_eq!(budget.snapshot().available, 0);
 }
+
+#[test]
+fn concurrent_acquires_never_overdraw_the_reserve() {
+    // Regression for the `try_update` -> `fetch_update` compatibility change:
+    // the compare-and-swap loop must admit exactly capacity / cost retries
+    // no matter how many threads race for them.
+    let budget = RetryBudget::new(RetryBudgetConfig {
+        capacity: 1_000,
+        retry_cost: 3,
+        success_credit: 0,
+    });
+    let handles: Vec<_> = (0..8)
+        .map(|_| {
+            let budget = budget.clone();
+            std::thread::spawn(move || (0..500).filter(|_| budget.try_acquire_retry()).count())
+        })
+        .collect();
+    let admitted: usize = handles.into_iter().map(|h| h.join().unwrap()).sum();
+
+    assert_eq!(admitted, 333);
+    let snapshot = budget.snapshot();
+    assert_eq!(snapshot.available, 1);
+    assert_eq!(snapshot.admitted_retries, 333);
+    assert_eq!(snapshot.rejected_retries, 8 * 500 - 333);
+}

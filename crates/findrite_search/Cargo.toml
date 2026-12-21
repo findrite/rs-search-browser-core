@@ -1,0 +1,32 @@
+[package]
+name = "findrite_search"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.93"
+license-file = "../LICENSE-FINDRITE"
+publish = false
+description = "Findrite unified search: authorized providers, query expansion, filters, streaming, cancellation, caching and rank fusion over A3S Search."
+
+[features]
+default = []
+# Opt-in tests that call real provider APIs. Never part of the default run.
+live-tests = []
+
+[dependencies]
+# Upstream A3S Search, without its browser stack (no chromiumoxide, no Moli).
+a3s-search = { path = "../..", default-features = false }
+findrite_research_core = { path = "../findrite_research_core" }
+async-trait = "0.1"
+futures = "0.3"
+quick-xml = "0.38"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "gzip"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "1.0"
+tokio = { version = "1.35", features = ["rt", "sync", "time", "macros"] }
+tokio-util = "0.7"
+tracing = "0.1"
+url = "2"
+
+[dev-dependencies]
+tokio = { version = "1.35", features = ["full", "test-util"] }
