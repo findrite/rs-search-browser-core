@@ -295,7 +295,18 @@ pub async fn serve(app: Shared) -> std::io::Result<()> {
         app.config.port
     );
     println!("Data directory: {}", app.config.data_dir.display());
-    axum::serve(listener, router(app)).await
+    let research = app.research.clone();
+    axum::serve(listener, router(app))
+        .with_graceful_shutdown(async {
+            let _ = tokio::signal::ctrl_c().await;
+            println!("Shutting down: writing sessions…");
+        })
+        .await?;
+    // Session writes are coalesced; write everything before exiting.
+    research
+        .flush_all()
+        .await
+        .map_err(|e| std::io::Error::other(e.to_string()))
 }
 
 // ---- diagnostics and providers ----------------------------------------

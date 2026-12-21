@@ -82,7 +82,18 @@ struct Handle {
     run: Mutex<CancellationToken>,
     slots: Arc<Semaphore>,
     source_tokens: Mutex<HashMap<String, CancellationToken>>,
+    /// When the session was last written durably.
+    last_save: Mutex<std::time::Instant>,
+    /// A delayed write is scheduled.
+    flush_pending: std::sync::atomic::AtomicBool,
+    /// Set when the session is deleted, so no late write brings it back.
+    deleted: std::sync::atomic::AtomicBool,
 }
+
+/// Least time between two durable writes of one session. Changes in between
+/// are written by one delayed flush. Work in flight that a crash loses in
+/// that window is recovered as paused, and stored snapshots deduplicate.
+const SAVE_INTERVAL: Duration = Duration::from_millis(250);
 
 impl Handle {
     fn new(session: Session) -> Arc<Self> {
@@ -94,6 +105,9 @@ impl Handle {
             run: Mutex::new(CancellationToken::new()),
             slots,
             source_tokens: Mutex::new(HashMap::new()),
+            last_save: Mutex::new(std::time::Instant::now() - SAVE_INTERVAL),
+            flush_pending: std::sync::atomic::AtomicBool::new(false),
+            deleted: std::sync::atomic::AtomicBool::new(false),
         })
     }
 
@@ -109,6 +123,7 @@ struct Inner {
     events: EventHub,
     jobs: Jobs,
     sessions: Mutex<HashMap<String, Arc<Handle>>>,
+    passages: evidence::PassageCache,
     permissions: Arc<dyn Permissions>,
     knowledge: Arc<dyn KnowledgeSink>,
     config: ResearchConfig,
@@ -196,6 +211,7 @@ impl Research {
                 events: EventHub::new(config.event_buffer),
                 jobs: Jobs::default(),
                 sessions: Mutex::new(sessions),
+                passages: Default::default(),
                 permissions,
                 knowledge,
                 config,
@@ -249,12 +265,75 @@ impl Research {
     }
 
     /// Applies `f` to the session under its lock and writes the result.
+    /// Applies `f` to the session under its lock and records the change.
+    /// Writes are coalesced (see [`SAVE_INTERVAL`]).
     async fn mutate<R>(&self, handle: &Handle, f: impl FnOnce(&mut Session) -> R) -> Result<R> {
+        self.apply(handle, f, false).await
+    }
+
+    /// Like [`Self::mutate`], but written before returning: for changes a
+    /// user makes directly (pause, cancel, rename…).
+    async fn mutate_now<R>(&self, handle: &Handle, f: impl FnOnce(&mut Session) -> R) -> Result<R> {
+        self.apply(handle, f, true).await
+    }
+
+    async fn apply<R>(
+        &self,
+        handle: &Handle,
+        f: impl FnOnce(&mut Session) -> R,
+        now: bool,
+    ) -> Result<R> {
+        use std::sync::atomic::Ordering;
         let mut session = handle.session.lock().await;
         let result = f(&mut session);
         session.updated_ms = now_ms();
-        self.inner.store.save_session(&session)?;
+        let due = handle
+            .last_save
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .elapsed()
+            >= SAVE_INTERVAL;
+        if now || due {
+            self.inner.store.save_session(&session)?;
+            *handle.last_save.lock().unwrap_or_else(|p| p.into_inner()) = std::time::Instant::now();
+        } else if !handle.flush_pending.swap(true, Ordering::SeqCst) {
+            let this = self.clone();
+            let id = session.id.clone();
+            tokio::spawn(async move {
+                tokio::time::sleep(SAVE_INTERVAL).await;
+                let Ok(handle) = this.handle(&id) else { return };
+                let session = handle.session.lock().await;
+                handle.flush_pending.store(false, Ordering::SeqCst);
+                if handle.deleted.load(Ordering::SeqCst) {
+                    return;
+                }
+                if let Err(e) = this.inner.store.save_session(&session) {
+                    tracing::warn!("session {id}: delayed write failed: {e}");
+                }
+                *handle.last_save.lock().unwrap_or_else(|p| p.into_inner()) =
+                    std::time::Instant::now();
+            });
+        }
         Ok(result)
+    }
+
+    /// Writes every session now. Hosts call this before shutting down.
+    pub async fn flush_all(&self) -> Result<()> {
+        let handles: Vec<Arc<Handle>> = self
+            .inner
+            .sessions
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .values()
+            .cloned()
+            .collect();
+        for h in handles {
+            let session = h.session.lock().await;
+            if !h.deleted.load(std::sync::atomic::Ordering::SeqCst) {
+                self.inner.store.save_session(&session)?;
+            }
+        }
+        Ok(())
     }
 
     fn emit(&self, session_id: &str, event: ResearchEvent) {
@@ -322,13 +401,17 @@ impl Research {
 
     pub async fn rename(&self, id: &str, title: &str) -> Result<()> {
         let handle = self.handle(id)?;
-        self.mutate(&handle, |s| s.title = title.trim().to_string())
+        self.mutate_now(&handle, |s| s.title = title.trim().to_string())
             .await
     }
 
     pub async fn delete_session(&self, id: &str) -> Result<()> {
         let handle = self.handle(id)?;
         handle.run_token().cancel();
+        let _session = handle.session.lock().await;
+        handle
+            .deleted
+            .store(true, std::sync::atomic::Ordering::SeqCst);
         self.inner
             .sessions
             .lock()
@@ -530,7 +613,7 @@ impl Research {
         let handle = self.handle(id)?;
         let mut invalid = Vec::new();
         let added = self
-            .mutate(&handle, |s| {
+            .mutate_now(&handle, |s| {
                 let mut added = Vec::new();
                 for raw in urls {
                     let Ok(c) = canonicalize(raw.trim()) else {
@@ -817,7 +900,7 @@ impl Research {
     ) -> Result<Vec<String>> {
         let handle = self.handle(id)?;
         let queued = self
-            .mutate(&handle, |s| -> Result<Vec<String>> {
+            .mutate_now(&handle, |s| -> Result<Vec<String>> {
                 Self::check_open(s)?;
                 if s.status == SessionStatus::Paused {
                     return Err(ResearchError::Conflict(
@@ -1217,7 +1300,7 @@ impl Research {
     /// become `paused` and keep their place.
     pub async fn pause(&self, id: &str) -> Result<()> {
         let handle = self.handle(id)?;
-        self.mutate(&handle, |s| -> Result<()> {
+        self.mutate_now(&handle, |s| -> Result<()> {
             if s.status != SessionStatus::Active {
                 return Err(ResearchError::Conflict(
                     "only an active session can be paused".into(),
@@ -1249,7 +1332,7 @@ impl Research {
     pub async fn resume(&self, id: &str) -> Result<Vec<String>> {
         let handle = self.handle(id)?;
         let queued = self
-            .mutate(&handle, |s| -> Result<Vec<String>> {
+            .mutate_now(&handle, |s| -> Result<Vec<String>> {
                 if s.status != SessionStatus::Paused {
                     return Err(ResearchError::Conflict(
                         "only a paused session can be resumed".into(),
@@ -1281,7 +1364,7 @@ impl Research {
     /// Stops everything in the session for good.
     pub async fn cancel(&self, id: &str) -> Result<()> {
         let handle = self.handle(id)?;
-        self.mutate(&handle, |s| {
+        self.mutate_now(&handle, |s| {
             s.status = SessionStatus::Cancelled;
             for src in &mut s.sources {
                 if src.state.is_active() || src.state == SourceState::Paused {
@@ -1304,7 +1387,7 @@ impl Research {
     /// the retention period; saved knowledge is unaffected.
     pub async fn complete(&self, id: &str) -> Result<()> {
         let handle = self.handle(id)?;
-        self.mutate(&handle, |s| s.status = SessionStatus::Completed)
+        self.mutate_now(&handle, |s| s.status = SessionStatus::Completed)
             .await?;
         handle.run_token().cancel();
         self.emit(
@@ -1319,7 +1402,7 @@ impl Research {
     /// Reopens a completed or cancelled session.
     pub async fn reopen(&self, id: &str) -> Result<()> {
         let handle = self.handle(id)?;
-        self.mutate(&handle, |s| s.status = SessionStatus::Active)
+        self.mutate_now(&handle, |s| s.status = SessionStatus::Active)
             .await?;
         *handle.run.lock().unwrap_or_else(|p| p.into_inner()) = CancellationToken::new();
         self.emit(
@@ -1385,8 +1468,12 @@ impl Research {
         sources: Option<&[String]>,
     ) -> Result<(Vec<ScoredPassage>, Vec<String>)> {
         let session = self.session(id).await?;
-        let (index, missing) =
-            evidence::session_index(self.inner.store.as_ref(), &session, sources);
+        let (index, missing) = evidence::session_index(
+            self.inner.store.as_ref(),
+            &session,
+            sources,
+            Some(&self.inner.passages),
+        );
         Ok((evidence::search_passages(&index, query, k, 3), missing))
     }
 
@@ -1408,8 +1495,12 @@ impl Research {
                 .map_err(ResearchError::Permission)?;
         }
         let session = self.session(id).await?;
-        let (index, missing) =
-            evidence::session_index(self.inner.store.as_ref(), &session, sources);
+        let (index, missing) = evidence::session_index(
+            self.inner.store.as_ref(),
+            &session,
+            sources,
+            Some(&self.inner.passages),
+        );
         if index.is_empty() {
             return Err(ResearchError::Conflict(
                 "no extracted documents to summarize yet".into(),
@@ -1473,7 +1564,12 @@ impl Research {
         sources: Option<&[String]>,
     ) -> Result<findrite_research_core::Comparison> {
         let session = self.session(id).await?;
-        let (index, _) = evidence::session_index(self.inner.store.as_ref(), &session, sources);
+        let (index, _) = evidence::session_index(
+            self.inner.store.as_ref(),
+            &session,
+            sources,
+            Some(&self.inner.passages),
+        );
         Ok(evidence::compare(&index, query))
     }
 

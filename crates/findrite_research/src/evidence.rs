@@ -43,10 +43,19 @@ pub fn passages_of(snapshot: &Snapshot, title: &str) -> Vec<Passage> {
 /// An index over the current snapshots of the session's sources, or of the
 /// listed sources only. Missing snapshots (collected from the cache) are
 /// reported by source id.
+/// Passages already read from immutable snapshots, keyed by snapshot id and
+/// fallback title. Snapshots are content-addressed, so an entry never goes
+/// stale; it is used only while the snapshot is still stored.
+pub type PassageCache =
+    std::sync::Mutex<std::collections::HashMap<String, std::sync::Arc<Vec<Passage>>>>;
+
+const PASSAGE_CACHE_ENTRIES: usize = 4_000;
+
 pub fn session_index(
     store: &dyn Store,
     session: &Session,
     only: Option<&[String]>,
+    cache: Option<&PassageCache>,
 ) -> (PassageIndex, Vec<String>) {
     let mut passages = Vec::new();
     let mut missing = Vec::new();
@@ -60,8 +69,29 @@ pub fn session_index(
         if !source.state.has_snapshot() {
             continue;
         }
+        let key = format!("{id}\u{0}{}", source.title);
+        let cached = cache.and_then(|c| {
+            c.lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .get(&key)
+                .cloned()
+        });
+        if let Some(found) = cached.filter(|_| store.has_snapshot(id)) {
+            passages.extend(found.iter().cloned());
+            continue;
+        }
         match store.get_snapshot(id) {
-            Ok(snapshot) => passages.extend(passages_of(&snapshot, &source.title)),
+            Ok(snapshot) => {
+                let read = std::sync::Arc::new(passages_of(&snapshot, &source.title));
+                passages.extend(read.iter().cloned());
+                if let Some(c) = cache {
+                    let mut c = c.lock().unwrap_or_else(|p| p.into_inner());
+                    if c.len() >= PASSAGE_CACHE_ENTRIES {
+                        c.clear();
+                    }
+                    c.insert(key, read);
+                }
+            }
             Err(_) => missing.push(source.source_id.clone()),
         }
     }
