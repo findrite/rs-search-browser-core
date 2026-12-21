@@ -35,6 +35,11 @@ jobs:
         target: [wasm32-unknown-unknown, aarch64-linux-android, aarch64-apple-ios]
     steps:
       - uses: actions/checkout@v4
+      # The other members need the sibling repositories; this crate needs
+      # none of them, so check it on its own.
+      - name: Limit the workspace to the portable core
+        shell: bash
+        run: sed -i 's|^members = \["crates/\*"\]|members = ["crates/findrite_research_core"]|' Cargo.toml
       - run: rustup target add ${{ matrix.target }}
       - run: cargo check -p findrite_research_core --target ${{ matrix.target }}
 
@@ -49,6 +54,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { path: rs-search-browser-core }
+      - name: Require the dependency token
+        shell: bash
+        env: { TOKEN: "${{ secrets.FINDRITE_DEPS_TOKEN }}" }
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::error::Set the FINDRITE_DEPS_TOKEN secret (read access to findrite/browser_oxide, pdf_oxide, office_oxide)."
+            exit 1
+          fi
       - uses: actions/checkout@v4
         with: { repository: findrite/browser_oxide, ref: "${{ env.BROWSER_OXIDE_REV }}", path: browser_oxide, token: "${{ secrets.FINDRITE_DEPS_TOKEN }}" }
       - uses: actions/checkout@v4
@@ -77,6 +90,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { path: rs-search-browser-core }
+      - name: Require the dependency token
+        shell: bash
+        env: { TOKEN: "${{ secrets.FINDRITE_DEPS_TOKEN }}" }
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::error::Set the FINDRITE_DEPS_TOKEN secret (read access to findrite/browser_oxide, pdf_oxide, office_oxide)."
+            exit 1
+          fi
       - uses: actions/checkout@v4
         with: { repository: findrite/browser_oxide, ref: "${{ env.BROWSER_OXIDE_REV }}", path: browser_oxide, token: "${{ secrets.FINDRITE_DEPS_TOKEN }}" }
       - uses: actions/checkout@v4
