@@ -122,7 +122,8 @@ on 21 Dec 2026; nothing merged.
 | Windows x64, Linux x64/ARM64: full stack | pending (CI) | local cross-checks stop at C code (`ring`, `zstd-sys` need a C cross toolchain); `.github/workflows/findrite.yml` matrix builds natively |
 | Portable core on wasm32, Android, iOS, Windows, Linux, macOS ARM64 | tested (compile) | `cargo check -p findrite_research_core` on all 7 targets; wasm runtime **not** tested |
 | Mobile evaluation | documented | core compiles for `aarch64-linux-android` and `aarch64-apple-ios`; the network stack needs NDK / Xcode toolchains; engine and Chromium levels do not apply on mobile (static level, PDF and Office readers only) |
-| CI workflow | implemented | dependencies pinned to the tested revisions (BrowserOxide `16f2fc1`, pdf_oxide `ad49c4c`, office_oxide `a212eb1`), all pushed; needs the `FINDRITE_DEPS_TOKEN` secret to read them; no live tests in CI |
+| CI portable core (wasm32, Android, iOS) | verified | GitHub Actions run 50772423776: 3/3 pass |
+| CI workflow | implemented | dependencies pinned to the tested revisions (BrowserOxide `16f2fc1`, pdf_oxide `ad49c4c`, office_oxide `a212eb1`), all pushed; **blocked** on the `FINDRITE_DEPS_TOKEN` secret (jobs stop at a clear check); Intel macOS runs on `macos-15-intel` (macos-13 retired); macOS 14 was cancelled before starting, which points to an organization runner limit; no live tests in CI |
 
 ## Phase 9 — demo, benchmarks, licences
 
