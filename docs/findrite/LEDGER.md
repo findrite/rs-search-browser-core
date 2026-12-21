@@ -51,6 +51,65 @@ Branches: `rs-search-browser-core` `feature/findrite-research-engine` (from
 | Post-fusion filter enforcement | tested | |
 | Circuit breaker per provider (A3S) | tested | |
 
-## Phases 3–9
+## Phase 3 — extraction through BrowserOxide (`findrite_web_extract`)
+
+| Task | Status | Evidence |
+|---|---|---|
+| Path dependency on BrowserOxide (no duplicated browser/DOM/layout code) | tested | `crates/findrite_web_extract/Cargo.toml` |
+| BrowserOxide `Pipeline::read_fetched` (one fetch per URL) | tested | browser_oxide `fe5b29b`, its own test |
+| Format detection by magic bytes before declared type | tested | classify tests |
+| PDF/Office/other bytes preserved (never discarded) | tested | extract tests (`raw` equals body; sha256 recorded) |
+| HTML → blocks (node id + fingerprint), links, metadata, Markdown, 0.1-draft structure | tested | html + extract tests |
+| PDF engine (pdf_oxide) / Office engine (office_oxide), features `pdf`, `office` | tested | 21 tests with `--features pdf,office` |
+| Robots.txt always respected; private addresses refused by default | tested | extract tests |
+| Cancellation, progress events | tested | extract tests |
+| Explicit queueing instead of silent busy downgrade | verified | real Chrome: 2 concurrent reads, one `Queued`, no busy fallback |
+| Level planning avoids needless Chromium launches | verified | with V8 engine built in, the scripted page is read at `engine`; Chromium only on explicit request (3/3 pass, engine+chromium build; 3/3 chromium-only build) |
+| V8 engine level builds on macOS x64 | verified | needs `CXXFLAGS=-isystem $(xcrun --show-sdk-path)/usr/include/c++/v1` for boring-sys2 |
+| Crawling (BrowserOxide crawler, page cap 200, depth ≤ 5) | tested | extract tests |
+| Chromium browser reuse (pooling) | pending | BrowserOxide launches a profile per read; recommended additive change upstream in BrowserOxide |
+
+## Phase 4 — sessions (`findrite_research`)
+
+| Task | Status | Evidence |
+|---|---|---|
+| Store trait + filesystem store (atomic writes, content-addressed dedup, hash-verified reads, id validation) | tested | store unit tests |
+| Retention: 7 days / 1 GiB defaults, configurable; protected snapshots never collected | tested | store gc test; session test |
+| Session model, limits (sources, concurrency, variants, pages, crawl, links, retries, time, bytes) | tested | sessions tests (source cap, link cap) |
+| Search → discovered sources; auto-extract first N; extract more | tested | `search_extract_cite_summarize_and_save` |
+| Add URLs, discover links, crawl into sources | tested (crawl: implemented via tested extractor crawl) | sessions tests |
+| Pause / resume / cancel (session and source) / retry | tested | sessions tests |
+| Automatic retry of retryable failures with backoff, bounded | tested | 503 retried once then stops; 404 not retried |
+| Restart recovery: in-flight → paused, session paused, resumable | tested | `work_in_flight_at_a_restart_is_paused_then_resumed` |
+| Numbered events with replay (SSE Last-Event-ID) | tested | events unit tests + session test |
+| Permissions trait (blocked domains, consent for external intelligence, knowledge switch) | tested | |
+
+## Phase 5 — documents and citations
+
+| Task | Status | Evidence |
+|---|---|---|
+| Snapshots with content-derived ids, raw/markdown/structure/rendered blobs | tested | |
+| Citations of exact character ranges of stored nodes; validation refuses tampering | tested | |
+| Findrite Universal Document 1.0 adapter | **blocked** | `Findrite-Blueprint.md` / `findrite.schema.json` not available; 0.1-draft kept, labelled with its schema id |
+
+## Phase 6 — intelligence
+
+| Task | Status | Evidence |
+|---|---|---|
+| Passages from extracted text only (boilerplate skipped, snippets never) | tested | |
+| Extractive summary with validated citations; insufficient evidence reported | tested | |
+| Source comparison | tested | |
+| `IntelligenceProvider` trait; generative drafts grounded against passages sent, marked generated | tested | |
+| External provider requires explicit consent per request | tested | |
+
+## Phase 7 — knowledge
+
+| Task | Status | Evidence |
+|---|---|---|
+| `KnowledgeSink` trait; local reference store (separate dir, own copies) | tested | |
+| Duplicate detection by snapshot; new revision supersedes previous by canonical URL | tested | knowledge unit test (duplicate, supersedes, forged bytes, delete restores previous) | |
+| Saved items survive cache collection | tested | |
+
+## Phases 8–9
 
 Pending unless updated below.

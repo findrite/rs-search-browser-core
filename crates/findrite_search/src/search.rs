@@ -17,7 +17,7 @@ use findrite_research_core::query::{expand_query, QueryVariant, ResearchQuery, S
 use findrite_research_core::time::Date;
 use findrite_research_core::url::canonicalize;
 use futures::stream::{FuturesUnordered, StreamExt};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
@@ -26,7 +26,7 @@ use crate::provider::*;
 use crate::registry::{Eligibility, Registered, Registry};
 
 /// A provider that did not run, and why.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Skipped {
     pub provider: String,
     pub reason: String,
@@ -56,7 +56,7 @@ pub struct PageRun {
 }
 
 /// Per-provider totals for one search.
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ProviderSummary {
     pub provider: String,
     pub requests: usize,

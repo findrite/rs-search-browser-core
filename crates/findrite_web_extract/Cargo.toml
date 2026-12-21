@@ -1,0 +1,44 @@
+[package]
+name = "findrite_web_extract"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.93"
+license-file = "../LICENSE-FINDRITE"
+publish = false
+description = "Findrite web extraction: fetch once, dispatch by format, read HTML with BrowserOxide under device-tier scheduling, read PDF and Office with document adapters, keep bytes for everything else."
+
+[features]
+default = []
+# BrowserOxide level 2: run page scripts in its engine (links V8; long build).
+engine = ["browser_oxide_universal/engine"]
+# BrowserOxide level 3: drive an installed Chrome or Edge.
+chromium = ["browser_oxide_universal/chromium"]
+# Document adapters.
+pdf = ["dep:pdf_oxide"]
+office = ["dep:office_oxide"]
+
+# BrowserOxide is a local path dependency during development, on the
+# `feature/research-integration` branch (adds Pipeline::read_fetched).
+# Production builds must pin a reviewed Git revision or release instead;
+# the branch is not merged or pushed.
+[dependencies]
+browser_oxide_universal = { path = "../../../browser_oxide/crates/browser_oxide_universal" }
+browser_oxide_fetch = { path = "../../../browser_oxide/crates/browser_oxide_fetch" }
+browser_oxide_snapshot = { path = "../../../browser_oxide/crates/browser_oxide_snapshot" }
+browser_oxide_extract = { path = "../../../browser_oxide/crates/browser_oxide_extract" }
+browser_oxide_structure = { path = "../../../browser_oxide/crates/browser_oxide_structure" }
+browser_oxide_crawl = { path = "../../../browser_oxide/crates/browser_oxide_crawl" }
+browser_oxide_edit = { path = "../../../browser_oxide/crates/browser_oxide_edit" }
+findrite_research_core = { path = "../findrite_research_core" }
+pdf_oxide = { path = "../../../pdf_oxide", default-features = false, optional = true }
+office_oxide = { path = "../../../office_oxide", optional = true }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "1.0"
+tokio = { version = "1.35", features = ["rt", "sync", "time", "macros"] }
+tokio-util = "0.7"
+tracing = "0.1"
+url = "2"
+
+[dev-dependencies]
+tokio = { version = "1.35", features = ["full"] }
