@@ -6,7 +6,8 @@ tested), **blocked** (needs something unavailable), **pending** (not started).
 
 Branches: `rs-search-browser-core` `feature/findrite-research-engine` (from
 `main` e09b62b); `browser_oxide` `feature/research-integration` (from
-`feature/universal-web-engine` 4cc226c). Local commits only; nothing pushed.
+`feature/universal-web-engine` 4cc226c). Both branches pushed to `origin`
+on 21 Dec 2026; nothing merged.
 
 ## Phase 0 — baseline, workspace, licences
 
@@ -116,11 +117,12 @@ Branches: `rs-search-browser-core` `feature/findrite-research-engine` (from
 | Task | Status | Evidence |
 |---|---|---|
 | macOS x64: full stack, all features (static, engine, chromium, pdf, office) | verified | local build + every test suite |
+| Release integration run (21 Dec, `--features engine,chromium`, 9 m 38 s build) | verified | live: Rust book HTML at static, arXiv PDF via pdf_oxide; engine level on example.com (7 blocks, 2.1 s) and RFC 9110 (3,997 blocks, 3.5 s); Chrome level on the Rust book (245 blocks, 4.5 s). An engine request on the Rust book failed honestly (its scripts call `fetch`, and the engine runs offline by design), and the static read was kept with both steps reported |
 | macOS ARM64: full stack | tested (compile) | `cargo check --target aarch64-apple-darwin`; runtime pending on CI `macos-14` |
 | Windows x64, Linux x64/ARM64: full stack | pending (CI) | local cross-checks stop at C code (`ring`, `zstd-sys` need a C cross toolchain); `.github/workflows/findrite.yml` matrix builds natively |
 | Portable core on wasm32, Android, iOS, Windows, Linux, macOS ARM64 | tested (compile) | `cargo check -p findrite_research_core` on all 7 targets; wasm runtime **not** tested |
 | Mobile evaluation | documented | core compiles for `aarch64-linux-android` and `aarch64-apple-ios`; the network stack needs NDK / Xcode toolchains; engine and Chromium levels do not apply on mobile (static level, PDF and Office readers only) |
-| CI workflow | implemented | needs BrowserOxide `fe5b29b` pushed (authorization) and the `FINDRITE_DEPS_TOKEN` secret; no live tests in CI |
+| CI workflow | implemented | dependencies pinned to the tested revisions (BrowserOxide `16f2fc1`, pdf_oxide `ad49c4c`, office_oxide `a212eb1`), all pushed; needs the `FINDRITE_DEPS_TOKEN` secret to read them; no live tests in CI |
 
 ## Phase 9 — demo, benchmarks, licences
 

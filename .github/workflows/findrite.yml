@@ -21,9 +21,9 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
-  BROWSER_OXIDE_REV: fe5b29bd9dcea2ca7fe41af8c5e76c3c6d7a732f
-  PDF_OXIDE_REF: main
-  OFFICE_OXIDE_REF: feature/office-demo-tabs
+  BROWSER_OXIDE_REV: 16f2fc132cbb8242b7eeae6579dd6077704da350  # feature/research-integration
+  PDF_OXIDE_REF: ad49c4cb3638dc950a29350ef882161372fde473  # v0.3.78, tested
+  OFFICE_OXIDE_REF: a212eb19d9636260798c96a0af03a58891faaa5d  # feature/office-demo-tabs, tested
 
 jobs:
   portable-core:

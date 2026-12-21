@@ -38,6 +38,23 @@ Kept minimal and upstreamable:
 - Metered use needs `metered_authorized`; keyless third-party use needs
   `keyless_acknowledged`. Keys are never serialized or logged.
 
+## Dependencies
+
+Development uses sibling checkouts as path dependencies:
+
+```
+PREP-Desktop-App/
+├── rs-search-browser-core/   this repository
+├── browser_oxide/            feature/research-integration (16f2fc1)
+├── pdf_oxide/                v0.3.78 (ad49c4c), feature `pdf`
+└── office_oxide/             feature/office-demo-tabs (a212eb1), feature `office`
+```
+
+CI (`.github/workflows/findrite.yml`) checks out exactly those revisions next
+to this repository. It needs a `FINDRITE_DEPS_TOKEN` secret with read access
+to the three repositories. Before a release, replace the path dependencies
+with Git dependencies at the same revisions.
+
 ## Demo
 
 ```sh
