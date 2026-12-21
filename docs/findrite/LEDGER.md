@@ -19,7 +19,7 @@ Branches: `rs-search-browser-core` `feature/findrite-research-engine` (from
 | Upstream suite on 1.93.1, no default features | verified | 711 pass, 0 fail, 2 ignored |
 | Upstream default features compile on 1.93.1 | tested | `cargo check -p a3s-search --all-targets` |
 | NOTICE, LICENSE-FINDRITE, crates/README | implemented | licence holder "Findrite" awaits confirmation |
-| Licence audit (direct + transitive) | pending | Phase 9 |
+| Licence audit (direct + transitive) | verified | Phase 9 below; `docs/findrite/LICENCES.md` |
 
 ## Phase 1 — providers
 
@@ -81,6 +81,7 @@ Branches: `rs-search-browser-core` `feature/findrite-research-engine` (from
 | Pause / resume / cancel (session and source) / retry | tested | sessions tests |
 | Automatic retry of retryable failures with backoff, bounded | tested | 503 retried once then stops; 404 not retried |
 | Restart recovery: in-flight → paused, session paused, resumable | tested | `work_in_flight_at_a_restart_is_paused_then_resumed` |
+| Coalesced session writes (≤ 1 per 250 ms for background changes; user actions written before returning; `flush_all` at shutdown) | verified | session tests 3× stable; demo Ctrl-C then restart keeps a rename; bench 3.3 → 8.3 pages/s |
 | Numbered events with replay (SSE Last-Event-ID) | tested | events unit tests + session test |
 | Permissions trait (blocked domains, consent for external intelligence, knowledge switch) | tested | |
 
@@ -110,6 +111,29 @@ Branches: `rs-search-browser-core` `feature/findrite-research-engine` (from
 | Duplicate detection by snapshot; new revision supersedes previous by canonical URL | tested | knowledge unit test (duplicate, supersedes, forged bytes, delete restores previous) | |
 | Saved items survive cache collection | tested | |
 
-## Phases 8–9
+## Phase 8 — platforms and CI
 
-Pending unless updated below.
+| Task | Status | Evidence |
+|---|---|---|
+| macOS x64: full stack, all features (static, engine, chromium, pdf, office) | verified | local build + every test suite |
+| macOS ARM64: full stack | tested (compile) | `cargo check --target aarch64-apple-darwin`; runtime pending on CI `macos-14` |
+| Windows x64, Linux x64/ARM64: full stack | pending (CI) | local cross-checks stop at C code (`ring`, `zstd-sys` need a C cross toolchain); `.github/workflows/findrite.yml` matrix builds natively |
+| Portable core on wasm32, Android, iOS, Windows, Linux, macOS ARM64 | tested (compile) | `cargo check -p findrite_research_core` on all 7 targets; wasm runtime **not** tested |
+| Mobile evaluation | documented | core compiles for `aarch64-linux-android` and `aarch64-apple-ios`; the network stack needs NDK / Xcode toolchains; engine and Chromium levels do not apply on mobile (static level, PDF and Office readers only) |
+| CI workflow | implemented | needs BrowserOxide `fe5b29b` pushed (authorization) and the `FINDRITE_DEPS_TOKEN` secret; no live tests in CI |
+
+## Phase 9 — demo, benchmarks, licences
+
+| Task | Status | Evidence |
+|---|---|---|
+| Demo server: 127.0.0.1:3300 (configurable), real APIs, SSE with replay | verified | `tests/api.rs` full flow over HTTP; live run against Wikipedia, arXiv, GitHub, Stack Exchange, Commons |
+| Request guard: Host check (421), same-origin writes (403), JSON only (415), strict CSP, no-store | tested | `tests/api.rs` |
+| Original interface: vanilla JS, original CSS, no innerHTML/eval, no inline script or style | verified | test scans `app.js`/`index.html`; headless Chrome screenshots of the modules |
+| 20 modules | verified | headless Chrome render: 20 nav entries; live session preview with node ids |
+| Provider settings from the interface (keys write-only, consent and metered gates) | tested | keys never returned; Brave reports `needs_metered_authorization` |
+| BYOK generative summaries (Anthropic SDK, `generative` feature, Rust ≥ 1.94.1) | tested (SDK mock) | 4 tests with `generative-test` on 1.98.1; **not live-verified** (no key); consent required per request; output grounded and marked generated |
+| Live fixes: no-match summary reports missing terms; comparison skips common words | tested | `a_question_no_document_answers_reports_the_missing_terms` |
+| Benchmarks | verified | `examples/bench.rs`; results in `docs/findrite/BENCHMARKS.md` |
+| Licence audit | verified | `docs/findrite/LICENCES.md` |
+| Findrite Universal Document 1.0 | **blocked** | schema files not available |
+| Licence holder name | **blocked** | "Findrite" awaits confirmation |

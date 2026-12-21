@@ -10,7 +10,7 @@ is used as a library; these crates are proprietary (`LICENSE-FINDRITE`).
 | `findrite_search` | Authorized search providers, consent and billing gates, rate gates, circuit breakers, caching, streaming, cancellation, fusion through the A3S aggregator. | Native (tokio + reqwest) |
 | `findrite_web_extract` | Fetch once, dispatch by type: HTML through BrowserOxide with device-tier scheduling, PDF and Office through document adapters, bytes kept for everything else. | Native |
 | `findrite_research` | Sessions, jobs, events, filesystem store, snapshots, citations, knowledge promotion. | Native |
-| `findrite_research_demo` | Local demo server (port 3300) with the 20 modules. | Native |
+| `findrite_research_demo` | Local demo server (127.0.0.1:3300) with the 20 modules, SSE and optional BYOK generative summaries. | Native |
 
 ## Changes to upstream
 
@@ -37,6 +37,31 @@ Kept minimal and upstreamable:
   party; keyed mode is metered).
 - Metered use needs `metered_authorized`; keyless third-party use needs
   `keyless_acknowledged`. Keys are never serialized or logged.
+
+## Demo
+
+```sh
+cargo run --release -p findrite_research_demo -- --port 3300 --data-dir ~/.findrite-research-demo
+# options: --retention-days N, --max-cache-mb N; env FINDRITE_DEMO_PORT, FINDRITE_DEMO_DATA_DIR, …
+```
+
+Features: `pdf`, `office` (default), `chromium`, `engine` (V8; on macOS set
+`CXXFLAGS="-isystem $(xcrun --show-sdk-path)/usr/include/c++/v1"`),
+`generative` (Anthropic SDK; needs Rust 1.94.1 or later, so build it with
+`cargo +1.98.1`). The generative key is held in memory only and content is
+sent only after per-request consent. Ctrl-C writes all sessions before exit.
+
+Links: `/?session=<id>&snapshot=<id>#preview` opens a document directly.
+
+Changing provider settings rebuilds the registry with
+`SearchEngine::reconfigured`, which keeps rate gates, circuit state and the
+result cache.
+
+## Benchmark
+
+```sh
+/usr/bin/time -l cargo run --release -p findrite_research --example bench -- 200
+```
 
 ## Tests
 
